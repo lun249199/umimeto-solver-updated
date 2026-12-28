@@ -770,13 +770,25 @@ if (window.$) {
     const normalize = value => String(value ?? '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
     const extractText = value => {
       if (Array.isArray(value)) {
-        if (value[0] === 'text' && typeof value[1] === 'string') return value[1];
+        // Formatted content stores its payload in the second array element.
+        if (['text', 'latex', 'textlatex', 'html'].includes(value[0])) {
+          return extractText(value[1]);
+        }
         return value.map(extractText).join('');
       }
       return typeof value === 'string' ? value : '';
     };
-    const visible = normalize(questionElement.innerText || '');
-    const actual = cards.map(card => normalize(card.innerText));
+    const getRenderedText = element => {
+      const clone = element.cloneNode(true);
+      // KaTeX renders both MathML and visual HTML; use its TeX annotation once.
+      clone.querySelectorAll('.katex').forEach(katex => {
+        const annotation = katex.querySelector('annotation[encoding="application/x-tex"]');
+        if (annotation) katex.replaceWith(document.createTextNode(annotation.textContent));
+      });
+      return clone.innerText || clone.textContent || '';
+    };
+    const visible = normalize(getRenderedText(questionElement));
+    const actual = cards.map(card => normalize(getRenderedText(card)));
     const signature = visible + '|' + actual.join('|');
     if (!visible || (signature === window.doplnovackaLastSignature &&
         cards.some(card => card.classList.contains('correct') || card.classList.contains('wrong')))) return;
