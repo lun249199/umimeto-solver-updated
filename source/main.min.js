@@ -1089,6 +1089,21 @@ if (window.$) {
 
       console.log('[umimeto-solver] Vpisovačka — correct answer:', answers.join(' / '));
       evaluateButton.click();
+
+      // If the initial click happened before the exercise attached its handler,
+      // allow the polling loop to retry instead of leaving this question stuck.
+      window.setTimeout(() => {
+        const currentId = window.location.pathname.split('/').filter(Boolean).pop();
+        const currentNext = document.getElementById('next');
+        if (
+          currentId === pageId &&
+          window.novaVpisovackaAnsweredId === pageId &&
+          (!currentNext || getComputedStyle(currentNext).display === 'none')
+        ) {
+          window.novaVpisovackaAnsweredId = null;
+          console.warn('[umimeto-solver] Slovní úlohy: submission not detected; will retry:', pageId);
+        }
+      }, 2500);
     } catch (error) {
       console.error('[umimeto-solver] Vpisovačka:', error);
       window.vpisovackaDataPromise = null;
