@@ -1114,7 +1114,7 @@ if (window.$) {
 
     const normalize = value => String(value ?? '')
       .replace(/<[^>]*>/g, '')
-      .replace(/\\s+/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim()
       .normalize('NFKC')
       .toLocaleLowerCase('cs');
