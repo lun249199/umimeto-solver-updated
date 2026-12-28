@@ -1097,6 +1097,94 @@ if (window.$) {
     }
   }
 
+  async function answer_nova_vpisovacka () {
+    if (window.novaVpisovackaBusy) return;
+
+    const questionContent = document.getElementById('question-content');
+    const evaluateButton = document.getElementById('evaluate');
+    const nextButton = document.getElementById('next');
+    if (!questionContent || !evaluateButton || !nextButton) return;
+
+    // Advance after the current answer has been evaluated.
+    if (getComputedStyle(nextButton).display !== 'none' && !nextButton.disabled) {
+      nextButton.click();
+      return;
+    }
+    if (getComputedStyle(evaluateButton).display === 'none' || evaluateButton.disabled) return;
+
+    const normalize = value => String(value ?? '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .normalize('NFKC')
+      .toLocaleLowerCase('cs');
+
+    const visibleQuestion = questionContent.cloneNode(true);
+    visibleQuestion.querySelectorAll('[id^="answer"]').forEach(element => element.remove());
+    const prompt = normalize(visibleQuestion.innerText || visibleQuestion.textContent);
+    if (!prompt) return;
+
+    window.novaVpisovackaBusy = true;
+    try {
+      if (!window.novaVpisovackaDataPromise) {
+        window.novaVpisovackaDataPromise =
+          window.fjWEDGjivdsXloadQuestionData('vpisovackaLoadWrittenAnswerData.php');
+      }
+
+      const data = await window.novaVpisovackaDataPromise;
+      const matches = (data.items || []).filter(item => {
+        if (!Array.isArray(item.question)) return false;
+        const itemPrompt = item.question
+          .filter(segment => Array.isArray(segment) && segment[0] === 'para')
+          .map(segment => segment[1] || '')
+          .join('');
+        return normalize(itemPrompt) === prompt;
+      });
+
+      if (matches.length !== 1) {
+        console.warn('[umimeto-solver] Slovní úlohy: expected one question match, found:', matches.length, {
+          prompt,
+          cachedItems: data.items?.length || 0
+        });
+        return;
+      }
+
+      const item = matches[0];
+      const answerSegments = item.question.filter(
+        segment => Array.isArray(segment) && segment[0] === 'input'
+      );
+      const answerInputs = [...questionContent.querySelectorAll('[id^="answer"] input')];
+
+      if (!answerSegments.length || answerSegments.length !== answerInputs.length) {
+        console.warn('[umimeto-solver] Slovní úlohy: answer field count mismatch:', {
+          expected: answerSegments.length,
+          actual: answerInputs.length
+        });
+        return;
+      }
+
+      const answers = answerSegments.map(segment => segment[1]?.answer?.[0]);
+      if (answers.some(answer => answer === undefined || answer === null || String(answer).length === 0)) {
+        console.warn('[umimeto-solver] Slovní úlohy: missing accepted answer:', answers);
+        return;
+      }
+
+      answerInputs.forEach((input, index) => {
+        input.value = String(answers[index]);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      console.log('[umimeto-solver] Slovní úlohy — correct answer:', answers.join(' / '));
+      evaluateButton.click();
+    } catch (error) {
+      console.error('[umimeto-solver] Slovní úlohy:', error);
+      window.novaVpisovackaDataPromise = null;
+    } finally {
+      window.novaVpisovackaBusy = false;
+    }
+  }
+
   async function answer_hadanky () {
     if (window.hadankyBusy) return;
 
@@ -3052,6 +3140,12 @@ if (window.$) {
       answer_race();
       window.sstop_timer.start(function () {
         answer_race();
+      }, 1500);
+    } else if (window.location.pathname.includes('/slovni-ulohy-prima-neprima-umera-3-uroven')) {
+      console.log('\\n\\nSource code: https://github.com/MP3Martin/umimeto-solver');
+      answer_nova_vpisovacka();
+      window.sstop_timer.start(function () {
+        answer_nova_vpisovacka();
       }, 1500);
     } else if (window.location.pathname.includes('/vpisovacka') || window.location.pathname.includes('/vpisovani-')) {
       console.log('\n\nSource code: https://github.com/MP3Martin/umimeto-solver');
